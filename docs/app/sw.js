@@ -1,6 +1,6 @@
 // Macrolab · funciona sin conexión cuando se instala en la pantalla de inicio.
 // Primero intenta la red (para recibir las actualizaciones) y, si no hay, usa la copia guardada.
-const V="macrolab-v1";
+const V="macrolab-v2";
 const FILES=[
  "./",
  "index.html",

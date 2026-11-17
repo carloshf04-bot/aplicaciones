@@ -481,6 +481,17 @@ details.tbl-d summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(
 .wform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
 .wform label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700}
 .wform input{width:auto;min-width:130px}
+.scale{margin:4px 0 14px;border-radius:14px;background:var(--fat-soft);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.scale h3{margin:0;font-size:15px;font-weight:850;display:flex;align-items:center;gap:8px}
+.scale h3 .ic{color:var(--fat)}
+.scale p{margin:0;font-size:13px}
+.scale .row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scale textarea{font:inherit;font-family:var(--font-data);font-size:13px;width:100%;min-height:84px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);resize:vertical}
+.scale details summary{cursor:pointer;font-weight:800;font-size:13px;color:var(--accent)}
+.scale ol{margin:8px 0 0;padding-left:20px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.scale code{font-family:var(--font-data);font-size:12px;background:var(--surface);padding:1px 5px;border-radius:5px}
+.scale .flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;font-weight:700}
+.scale .flow span{background:var(--surface);border-radius:999px;padding:3px 10px}
 .wlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .wlist span{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-data);font-size:12px;background:var(--sunk);border-radius:999px;padding:3px 4px 3px 10px}
 .wlist button{border:0;background:var(--surface);color:var(--muted);width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:12px;line-height:1}
@@ -1277,6 +1288,32 @@ function routineHTML(s){
   return `<div class="routine"><h3>Tu rutina de ${s.dias} día${s.dias===1?"":"s"}</h3><p>${s.duracion} minutos por sesión · ${sch}. Sube peso o repeticiones cada semana si puedes.</p>
   <div class="rdays">${plan.map((k,i)=>{const isC=["cs","cr","cl","ct","mo","et"].includes(k);return `<div class="rday"><h4><b>${DSHORT[days[i]]}</b>${EXN[k]}</h4><small>${isC?"Sesión de resistencia":sch}</small><ol>${EXS[k].map(e=>`<li>${e}</li>`).join("")}</ol></div>`;}).join("")}</div></div>`;
 }
+const MES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12,jan:1,apr:4,aug:8,dec:12};
+function parseWeights(text){
+  const out={};const pad=n=>String(n).padStart(2,"0");
+  const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  const lines=String(text||"").split(/\r?\n|;/).map(l=>l.trim()).filter(Boolean);
+  lines.forEach(l=>{
+    let d=null,rest=l,m;
+    if((m=l.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))){d=`${m[1]}-${pad(m[2])}-${pad(m[3])}`;rest=l.replace(m[0]," ");}
+    else if((m=l.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/))){const y=m[3].length===2?"20"+m[3]:m[3];d=`${y}-${pad(m[2])}-${pad(m[1])}`;rest=l.replace(m[0]," ");}
+    else if((m=l.match(/(\d{1,2})\s*(?:de\s+)?([a-záé]{3,})\.?\s*(?:de\s+)?(\d{4})/i))&&MES[m[2].slice(0,3).toLowerCase()]){d=`${m[3]}-${pad(MES[m[2].slice(0,3).toLowerCase()])}-${pad(m[1])}`;rest=l.replace(m[0]," ");}
+    rest=rest.replace(/\d{1,2}:\d{2}(:\d{2})?/g," ");
+    const nums=(rest.match(/(?<![\d.,])\d{2,3}(?:[.,]\d+)?(?![\d])/g)||[]).map(x=>parseFloat(x.replace(",","."))).filter(x=>x>=30&&x<=300);
+    if(!nums.length)return;
+    if(!d){if(lines.length===1)d=today;else return;}
+    if(d>today||isNaN(new Date(d).getTime()))return;
+    if(!out[d])out[d]=Math.round(nums[0]*10)/10;
+  });
+  return Object.keys(out).sort().map(d=>({d,kg:out[d]}));
+}
+function importWeights(text){
+  const L=parseWeights(text);
+  if(!L.length){note("No he encontrado pesos en el texto. Ejecuta primero el atajo «Pesos para Macrolab».");return false;}
+  L.forEach(e=>{wlog=wlog.filter(x=>x.d!==e.d);wlog.push(e);});wlog.sort((a,b)=>a.d<b.d?-1:1);
+  const last=L[L.length-1];render();save();
+  note(`Importados ${L.length} peso${L.length===1?"":"s"}. Último: ${fmt(last.kg,1)} kg el ${last.d.slice(8,10)}/${last.d.slice(5,7)}.`,6000);return true;
+}
 function wTrend(){
   const L=wlog.filter(e=>!kadjAt||e.d>=kadjAt).sort((a,b)=>a.d<b.d?-1:1);if(L.length<3)return null;
   const t0=new Date(L[0].d).getTime(),X=L.map(e=>(new Date(e.d).getTime()-t0)/864e5),Y=L.map(e=>e.kg);
@@ -1313,6 +1350,20 @@ function progPage(s,R){
   const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const logCard=`<div class="card" style="box-shadow:none;border:1.5px solid var(--line)"><div class="sec-h"><h2>Registro de peso</h2><p>${wlog.length} registro${wlog.length===1?"":"s"}${kadj?` · ajuste activo: ${kadj>0?"+":"−"}${Math.abs(kadj)} kcal <button type="button" class="linkbtn" data-kadj="clear">Quitar</button>`:""}</p></div>
     <div class="wform"><label for="wl-date">Fecha<input type="date" id="wl-date" value="${today}"></label><label for="wl-kg">Peso (kg)<input type="number" id="wl-kg" step="0.1" min="30" max="300" value="${wlog.length?wlog[wlog.length-1].kg:s.peso}"></label><button type="button" class="btn" data-wlog="add">Añadir</button></div>
+    <div class="scale"><h3>${ico("scale")}Báscula Xiaomi</h3>
+      <div class="flow"><span>Báscula</span>→<span>Xiaomi Home</span>→<span>Salud de Apple</span>→<span>Atajo</span>→<span>Macrolab</span></div>
+      <p>Ejecuta el atajo «Pesos para Macrolab» y pulsa el botón: se importan tus últimos pesos de golpe.</p>
+      <div class="row2"><button type="button" class="btn" data-wpaste>Pegar pesos de Salud</button>${wlog.length&&Math.abs(wlog[wlog.length-1].kg-s.peso)>=0.3?`<button type="button" class="btn ghost" data-wsetpeso="${wlog[wlog.length-1].kg}">Usar ${fmt(wlog[wlog.length-1].kg,1)} kg como mi peso actual</button>`:""}</div>
+      <div id="wimp-box" hidden><label class="f" for="wl-import">Pega aquí los pesos (mantén pulsado y elige «Pegar»)<textarea id="wl-import" placeholder="2026-11-17 78.4&#10;2026-11-16 78.6"></textarea></label><div class="row2" style="margin-top:8px"><button type="button" class="btn" data-wimport>Importar</button></div></div>
+      <details><summary>Cómo configurarlo (una sola vez)</summary><ol>
+        <li>En <b>Xiaomi Home</b>, abre tu báscula y activa la sincronización con <b>Salud de Apple</b> (en sus ajustes). Comprueba en la app Salud que aparece tu peso.</li>
+        <li>Abre la app <b>Atajos</b> → <b>+</b> y ponle de nombre <b>Pesos para Macrolab</b>.</li>
+        <li>Añade <b>Buscar muestras de salud</b>: tipo <b>Peso</b>, ordenar por <b>Fecha de inicio</b>, <b>Más reciente primero</b>, límite <b>30</b>.</li>
+        <li>Añade <b>Repetir con cada</b>. Dentro, añade <b>Texto</b> y escribe: la variable <b>Elemento de repetición → Fecha de inicio</b> con formato personalizado <code>yyyy-MM-dd</code>, un espacio y la variable <b>Elemento de repetición → Valor</b>.</li>
+        <li>Debajo del bucle, añade <b>Combinar texto</b> (Resultados de repetición, con <b>Nueva línea</b>) y <b>Copiar al portapapeles</b>.</li>
+        <li>Opcional: en <b>Automatización</b>, haz que se ejecute cada mañana después de pesarte, con «Ejecutar inmediatamente».</li>
+      </ol><p style="margin-top:8px">También sirve para cualquier báscula o app que guarde el peso en Salud de Apple, como Zepp Life.</p></details>
+    </div>
     ${wChart(R)}
     <div class="wlist">${wlog.slice().sort((a,b)=>a.d<b.d?1:-1).slice(0,12).map(e=>`<span>${e.d.slice(8,10)}/${e.d.slice(5,7)} · ${fmt(e.kg,1)} kg<button type="button" data-wdel="${e.d}" aria-label="Borrar registro del ${e.d}">×</button></span>`).join("")}</div>
     <div style="margin-top:14px">${adj}</div></div>`;
@@ -1687,6 +1738,7 @@ $("nextnav").addEventListener("click",e=>{const b=e.target.closest("[data-go]");
 document.addEventListener("input",e=>{
   if(["f-p","f-c","f-g","f-k"].includes(e.target.id)){const P=parseFloat($("f-p").value)||0,C=parseFloat($("f-c").value)||0,G=parseFloat($("f-g").value)||0,K=$("f-k").value.trim();$("fkcal").textContent=`Calculado: ${fmt(4*P+4*C+9*G)} kcal por 100 g`+(K!==""?` · usarás la de la etiqueta: ${fmt(parseFloat(K)||0)} kcal`:"");}
 });
+document.addEventListener("paste",e=>{if(e.target&&e.target.id==="wl-import"){const t=(e.clipboardData||window.clipboardData).getData("text");if(t){e.preventDefault();importWeights(t);}}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="b-food"||e.target.id==="b-grams")){e.preventDefault();const b=document.querySelector("[data-badd]");if(b)b.click();}});
 document.addEventListener("click",e=>{
   const mm=e.target.closest("[data-mmode]");
@@ -1735,6 +1787,13 @@ document.addEventListener("click",e=>{
     delete prefs[k];delete cart[k];delete priceOv[k];registerFoods();render();save();return;}
   const sh=e.target.closest("[data-share]");
   if(sh){const k=sh.dataset.share;shareOut(k==="compra"?"Lista de la compra":"Menú Macrolab",shareText(k));return;}
+  if(e.target.closest("[data-wpaste]")){
+    const box=()=>{const b=$("wimp-box");if(b){b.hidden=false;const t=$("wl-import");if(t)t.focus();}};
+    try{navigator.clipboard.readText().then(t=>{if(!importWeights(t))box();},box);}catch(err){box();}
+    return;}
+  if(e.target.closest("[data-wimport]")){importWeights($("wl-import").value);return;}
+  const sp=e.target.closest("[data-wsetpeso]");
+  if(sp){$("peso").value=sp.dataset.wsetpeso;touched=true;render();save();note("Peso actualizado: tu plan se ha recalculado.");return;}
   const wl=e.target.closest("[data-wlog]");
   if(wl){const d=$("wl-date").value,kg=parseFloat($("wl-kg").value);if(!d||!(kg>=30&&kg<=300)){note("Revisa la fecha y el peso (30–300 kg).");return;}
     wlog=wlog.filter(x=>x.d!==d);wlog.push({d,kg});wlog.sort((a,b)=>a.d<b.d?-1:1);render();save();note("Peso guardado.");return;}
